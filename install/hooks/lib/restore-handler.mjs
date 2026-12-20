@@ -19,22 +19,45 @@ export function parseRestorePrompt(prompt) {
 }
 
 /**
+ * @param {{ path: string, backup: string, restoredAt: string }} result
+ */
+function logRestored(result) {
+  console.error(
+    `[kodaelus] restored ${result.path} from ${result.backup} at ${result.restoredAt}`,
+  );
+}
+
+/**
  * @param {string} projectRoot
  * @param {string} prompt
+ * @param {string[]} [fallbackRoots]
  * @returns {{ path: string, backup: string, restoredAt: string } | null}
  */
-export function tryRestoreFromPrompt(projectRoot, prompt) {
+export function tryRestoreFromPrompt(projectRoot, prompt, fallbackRoots = []) {
   const parsed = parseRestorePrompt(prompt);
   if (!parsed) return null;
 
-  try {
-    const result =
-      parsed.type === "last"
-        ? undoLastDeletion(projectRoot)
-        : restoreDeletedFile(projectRoot, parsed.path);
-    console.error(
-      `[kodaelus] restored ${result.path} from ${result.backup} at ${result.restoredAt}`,
+  if (parsed.type === "last") {
+    const roots = [projectRoot, ...fallbackRoots].filter(
+      (root, index, all) => typeof root === "string" && root && all.indexOf(root) === index,
     );
+    let lastError = "No restorable deletions in manifest";
+    for (const root of roots) {
+      try {
+        const result = undoLastDeletion(root);
+        logRestored(result);
+        return result;
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : "restore failed";
+      }
+    }
+    console.error(`[kodaelus] restore failed: ${lastError}`);
+    return null;
+  }
+
+  try {
+    const result = restoreDeletedFile(projectRoot, parsed.path);
+    logRestored(result);
     return result;
   } catch (err) {
     const message = err instanceof Error ? err.message : "restore failed";

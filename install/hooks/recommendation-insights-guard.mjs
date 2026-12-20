@@ -8,6 +8,7 @@
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { listWorkspaceRoots } from "./lib/entry-point-guard.mjs";
 import {
   responseMissingInsightsEvidence,
   responseMissingRecommendation,
@@ -83,13 +84,10 @@ try {
   }
 
   if (INSIGHT_MODES.has(mode)) {
-    const roots = input.workspace_roots ?? input.workspaceRoots;
-    const root = Array.isArray(roots) && typeof roots[0] === "string" ? roots[0] : "";
-    if (
-      root &&
-      existsSync(join(root, ".kodaelus", "insights.md")) &&
-      responseMissingInsightsEvidence(text)
-    ) {
+    const hasInsights = listWorkspaceRoots(input).some((root) =>
+      existsSync(join(root, ".kodaelus", "insights.md")),
+    );
+    if (hasInsights && responseMissingInsightsEvidence(text)) {
       notes.push(
         "Read .kodaelus/insights.md before claiming complete. Mention the path or an Insights: line.",
       );

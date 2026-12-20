@@ -38,11 +38,96 @@ export function isPathInside(root, target) {
 
 /**
  * @param {unknown} input
+ * @returns {Record<string, unknown>}
+ */
+function hookRecord(input) {
+  return input && typeof input === "object" ? /** @type {Record<string, unknown>} */ (input) : {};
+}
+
+/**
+ * @param {unknown} input
+ * @returns {string[]}
+ */
+export function listWorkspaceRoots(input) {
+  const record = hookRecord(input);
+  const roots = record.workspace_roots ?? record.workspaceRoots;
+  if (!Array.isArray(roots)) return [];
+  /** @type {string[]} */
+  const resolved = [];
+  for (const root of roots) {
+    if (typeof root !== "string" || !root.trim()) continue;
+    resolved.push(resolve(root.trim()));
+  }
+  return resolved;
+}
+
+/**
+ * @param {unknown} input
+ * @returns {string | null}
+ */
+function hookCwd(input) {
+  const record = hookRecord(input);
+  if (typeof record.cwd === "string" && record.cwd.trim()) return resolve(record.cwd.trim());
+  return null;
+}
+
+/**
+ * Longest workspace root that contains the absolute path.
+ * @param {string[]} roots
+ * @param {string} absolutePath
+ * @returns {string | null}
+ */
+function longestContainingRoot(roots, absolutePath) {
+  /** @type {string[]} */
+  const containing = [];
+  for (const root of roots) {
+    if (isPathInside(root, absolutePath)) containing.push(root);
+  }
+  if (containing.length === 0) return null;
+  containing.sort((a, b) => b.length - a.length);
+  return containing[0];
+}
+
+/**
+ * Containing workspace root for a path.
+ * Absolute paths, and relative paths with cwd, use cwd-resolved containment.
+ * Relative paths without cwd reuse resolveProjectRoot's per-root mapping.
+ * @param {unknown} input
+ * @param {string} filePath
+ * @returns {string | null}
+ */
+function containingRootForPath(input, filePath) {
+  const roots = listWorkspaceRoots(input);
+  const cwd = hookCwd(input);
+  const trimmed = filePath.trim();
+
+  if (isAbsolute(trimmed) || cwd) {
+    const absolutePath = !isAbsolute(trimmed) && cwd ? resolve(cwd, trimmed) : resolve(trimmed);
+    return longestContainingRoot(roots, absolutePath);
+  }
+
+  const direct = longestContainingRoot(roots, resolve(trimmed));
+  if (direct) return direct;
+  if (trimmed.split(/[/\\]/).includes("..")) return null;
+
+  /** @type {string[]} */
+  const containing = [];
+  for (const root of roots) {
+    const candidate = join(root, trimmed);
+    if (isPathInside(root, candidate)) containing.push(root);
+  }
+  if (containing.length === 0) return null;
+  containing.sort((a, b) => b.length - a.length);
+  return containing[0];
+}
+
+/**
+ * @param {unknown} input
  * @param {string} filePath
  * @returns {string}
  */
 export function resolveProjectRoot(input, filePath) {
-  const record = input && typeof input === "object" ? /** @type {Record<string, unknown>} */ (input) : {};
+  const record = hookRecord(input);
   const roots = record.workspace_roots ?? record.workspaceRoots;
   const absolutePath = resolve(filePath);
 
@@ -74,6 +159,40 @@ export function resolveProjectRoot(input, filePath) {
   }
 
   return resolve(filePath, "..");
+}
+
+/**
+ * Workspace root that owns a path or cwd.
+ * Path present: same containing-root rule as resolveProjectRoot, including the longest nested root.
+ * Pathless: longest workspace root that contains cwd. First-root fallback only when cwd is outside every root.
+ * @param {unknown} input
+ * @param {string} [filePath]
+ * @returns {string}
+ */
+export function resolveOwningRoot(input, filePath) {
+  const roots = listWorkspaceRoots(input);
+  const cwd = hookCwd(input);
+  const firstRoot = roots[0] ?? null;
+
+  if (typeof filePath === "string" && filePath.trim()) {
+    const containing = containingRootForPath(input, filePath);
+    if (containing) return containing;
+    if (cwd) {
+      const cwdRoot = longestContainingRoot(roots, cwd);
+      if (cwdRoot) return cwdRoot;
+      return cwd;
+    }
+    return resolve(filePath, "..");
+  }
+
+  if (cwd) {
+    const cwdRoot = longestContainingRoot(roots, cwd);
+    if (cwdRoot) return cwdRoot;
+  }
+
+  if (firstRoot) return firstRoot;
+  if (cwd) return cwd;
+  return resolve(process.cwd());
 }
 
 /**

@@ -137,3 +137,12 @@ test("display names do not activate: Planner / Prompt, Main mode (0), Mode Lite 
   assert.equal(detectKodaelusMode("Main mode (0). Bug fix. TDD."), null);
   assert.equal(detectKodaelusMode("Mode Lite (4) for a tiny edit."), null);
 });
+
+test("chained Suggest summons stay Suggest; use kodaelus prompt stays Prompt", () => {
+  assert.equal(detectKodaelusMode("use kodaelus suggest issues prompt"), "suggest");
+  assert.equal(detectKodaelusMode("use kodaelus suggest features prompt"), "suggest");
+  assert.equal(detectKodaelusMode("use kodaelus suggest prompt"), "suggest");
+  assert.equal(detectKodaelusMode("use kodaelus 3 prompt"), "suggest");
+  assert.equal(detectKodaelusMode("use kodaelus prompt"), "prompt");
+  assert.equal(hookDetect("use kodaelus suggest issues prompt"), "suggest");
+});

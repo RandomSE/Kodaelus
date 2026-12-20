@@ -217,3 +217,16 @@ export function isReadOnlyMode(mode) {
 export function isBugInvestigationMode(mode) {
   return mode === "bug";
 }
+
+/**
+ * Trailing `prompt` on a Suggest summon chains the scan into a Planner / Prompt spec.
+ * `use kodaelus prompt` alone is not a chain.
+ * @param {string} prompt
+ * @returns {boolean}
+ */
+export function detectSuggestPromptChain(prompt) {
+  if (typeof prompt !== "string" || !prompt.trim()) return false;
+  return /\b(?:use|with|activate|enable|switch to)\s+kodaelus\s+(?:suggest(?:\s+(?:issues|features))?|3)\s+prompt\b/i.test(
+    prompt.trim(),
+  );
+}

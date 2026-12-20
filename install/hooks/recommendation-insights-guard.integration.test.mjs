@@ -142,4 +142,28 @@ describe("recommendation insights stop", { concurrency: 1 }, () => {
     deactivateSession("conv-rec-bare");
     rmSync(bare, { recursive: true, force: true });
   });
+
+  test("insights nudge sees insights.md in the second workspace root", async () => {
+    const firstRoot = mkdtempSync(join(tmpdir(), "kodaelus-rec-first-"));
+    const secondRoot = mkdtempSync(join(tmpdir(), "kodaelus-rec-second-"));
+    mkdirSync(join(secondRoot, ".kodaelus"), { recursive: true });
+    writeFileSync(join(secondRoot, ".kodaelus", "insights.md"), "second root quirk\n", "utf8");
+    activateSession("conv-rec-multi", "main");
+    recordPromptContext("conv-rec-multi", "use kodaelus main");
+    try {
+      const missing = await runHook({
+        hook_event_name: "stop",
+        conversation_id: "conv-rec-multi",
+        response: "Active mode: Main. shipped without insights evidence",
+        workspace_roots: [firstRoot, secondRoot],
+        cwd: secondRoot,
+      });
+      assert.equal(missing.code, 2);
+      assert.match(JSON.parse(missing.stdout).followup_message, /insights\.md/);
+    } finally {
+      deactivateSession("conv-rec-multi");
+      rmSync(firstRoot, { recursive: true, force: true });
+      rmSync(secondRoot, { recursive: true, force: true });
+    }
+  });
 });

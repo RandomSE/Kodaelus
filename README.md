@@ -44,7 +44,23 @@ Cloud agents and other machines do not have `~/.cursor`. From this checkout, ins
 npm run install:project -- /path/to/repo
 ```
 
-That copies `core.md` and the mode files to `.cursor/kodaelus/`, writes `.cursor/rules/kodaelus-load.mdc` with `alwaysApply: true`, and prepends an `AGENTS.md` snippet. The first line of both says the first tool call must Read `.cursor/kodaelus/core.md`, then the active mode file. Work done without that read is invalid.
+That copies `core.md` and the mode files to `.cursor/kodaelus/`, writes `.cursor/rules/kodaelus-load.mdc` with `alwaysApply: true`, and prepends an `AGENTS.md` snippet. The first line of both says the first tool call must Read `.cursor/kodaelus/core.md`, then the active mode file. Work done without that read is invalid. Default project install is policy-only: it does not write `.cursor/hooks.json` or `.cursor/hooks/`.
+
+Optional project hooks:
+
+```bash
+npm run install:project -- /path/to/repo --hooks
+```
+
+`--hooks` copies `install/hooks/` to `<path>/.cursor/hooks/` and merges `<path>/.cursor/hooks.json`. Project hook commands are `node .cursor/hooks/<script>.mjs`, because Cursor project hooks run from the repo root. Matchers, `failClosed`, and `loop_limit` stay the same as the user-hook template. Re-running `--hooks` is idempotent. Non-Kodaelus entries in an existing project `hooks.json` stay. Prior Kodaelus project commands are replaced, including a path-style change.
+
+If global Kodaelus hooks are already installed in `~/.cursor/hooks.json`, Cursor may load both the user hooks and the project hooks, so each guard can run twice. Prefer one of the two installs on a machine that already has global hooks.
+
+Copied hook sources stay under the Kodaelus LICENSE: install and use them for your own development; do not redistribute those copied files.
+
+Session mode still persists in `~/.cursor/kodaelus/` when that home can be created. If the home cannot be created, session state falls back to `<project>/.kodaelus/` (`active-sessions.json`, lock, `core-reads.json`).
+
+Project hooks are for a Cursor session that loads repo hooks. This document does not claim that Cursor cloud loads `.cursor/hooks.json`. Until a cloud run is observed to load project hooks, cloud sessions stay on the Hook-absent contract and self-enforce.
 
 Where Cursor hooks run, edit and shell tools stay blocked until that read. If `core.md` is not on disk, the guard allows the tool.
 
@@ -107,6 +123,7 @@ Pick the mode that matches your intent, then say the activation phrase.
 | **Planner / Prompt (1)** | `use kodaelus 1`, `use kodaelus prompt`, `kodaelus planner` | Read-only paste-ready spec; the prompt-engineering saver |
 | **Bug Investigation (2)** | `use kodaelus 2`, `use kodaelus bug` | Visibility, repro, dossier -- not the fix |
 | **Suggest (3)** | `use kodaelus suggest issues` / `suggest features` | Proactive audit or roadmap scan (read-only) |
+| **Suggest then Prompt** | `use kodaelus suggest issues prompt` / `suggest features prompt` / `suggest prompt` / `use kodaelus 3 prompt` | Suggest scan, then a Planner / Prompt spec for rank 1 or a named rank. Stored mode stays Suggest. |
 | **Mode Lite (4)** | `use kodaelus lite`, `use kodaelus fast` | Fast small changes; targeted tests only |
 | **Question (5)** | `use kodaelus q`, `use kodaelus question` | Deep research Q&A (read-only) |
 | **Prepare (6)** | `use kodaelus prepare`, `use kodaelus 6`, `use kodaelus prep` | Pre-commit gate: diff vs HEAD, full suite (max 3 fix-rerun cycles), propose commit message (never commits) |
@@ -119,7 +136,7 @@ Ship reports CI. When checks fail, it may repair up to 3 product cycles (pull `g
 
 `bugfix` / `bug fix` → **Main**, not Bug Investigation. After investigation, say **`use kodaelus bugfix`** to fix using the dossier at `.kodaelus/bugs/`.
 
-Bare **`use kodaelus suggest`** asks you to pick Issues vs Features before scanning.
+Bare **`use kodaelus suggest`** asks you to pick Issues vs Features before scanning. Trailing **`prompt`** on a Suggest summon runs the scan, then writes a Planner / Prompt spec. `use kodaelus prompt` alone still enters Planner / Prompt.
 
 ### Hook enforcement (while Kodaelus is active)
 
@@ -162,7 +179,7 @@ The SDK is for **programmatic runs with policy preloaded**, not a full replaceme
 
 ### Cursor cloud and SDK (no IDE hooks)
 
-Cursor cloud agents and SDK `runKodaelus` do not load `~/.cursor/hooks.json`, so dash, confidence, structure, and git guards never fire in the IDE hook host. The **Hook-absent contract** in `kodaelus/core.md` (`## Hook-absent contract (cloud / SDK)`) still applies: Plan before the first mutating write (`emit Plan first`), TDD write order including a failing test run before impl, honor-system dash / confidence / AskQuestion / deletion rules. Progress may be one short sentence. The Plan-first message is exempt from the length >= 500 Full-order rule. Only the final report of the turn uses Main Full section order. SDK `runKodaelus` reuses `install/hooks/lib/delivery-structure-guard.mjs` on the final result text: Main, Bug, Prepare, and Ship missing sections are a hard check (stderr warning and exit code 2); Mode Lite is a soft check (Tests + Delivery Self-Check, no Follow-Up Queue). Cloud agents that are not the SDK runner still self-enforce structure. Cloud and SDK runners may commit when the platform must ship. In the IDE, Ship (`use kodaelus ship`) is the mode that may commit, push, and open a PR. Other IDE modes stay git-read-only via hooks. Re-run `npm run install:global` after Ship hooks land so the allowlist is the installed copy.
+Cursor cloud agents and SDK `runKodaelus` do not load `~/.cursor/hooks.json`, so dash, confidence, structure, and git guards never fire in the IDE hook host. Project `--hooks` install is for a Cursor session that loads repo hooks. This README does not claim that Cursor cloud loads `.cursor/hooks.json` until a cloud run is observed to do so. The **Hook-absent contract** in `kodaelus/core.md` (`## Hook-absent contract (cloud / SDK)`) still applies: Plan before the first mutating write (`emit Plan first`), TDD write order including a failing test run before impl, honor-system dash / confidence / AskQuestion / deletion rules. Progress may be one short sentence. The Plan-first message is exempt from the length >= 500 Full-order rule. Only the final report of the turn uses Main Full section order. SDK `runKodaelus` reuses `install/hooks/lib/delivery-structure-guard.mjs` on the final result text: Main, Bug, Prepare, and Ship missing sections are a hard check (stderr warning and exit code 2); Mode Lite is a soft check (Tests + Delivery Self-Check, no Follow-Up Queue). Cloud agents that are not the SDK runner still self-enforce structure. Cloud and SDK runners may commit when the platform must ship. In the IDE, Ship (`use kodaelus ship`) is the mode that may commit, push, and open a PR. Other IDE modes stay git-read-only via hooks. Re-run `npm run install:global` after Ship hooks land so the allowlist is the installed copy.
 
 **Troubleshooting:** If a delete is blocked, check Hooks output for backup/manifest errors. Restore via `restore <file>` or SDK `npm run restore`. Re-run **`npm run install:global`** after this policy split (core, modes, tasks, manifest, and the new subagents) and after any hook change. Suggest persistence is the installed copy of `scope-creep-guard`, `path-allowlist`, and `block-readonly-shell`: Write/StrReplace under `.kodaelus/suggestions/**` is allowed (including Cursor `file_path` and OneDrive `\\?\` paths that still contain that tree), and product paths stay denied with the suggestions allowlist message. A generic "suggest mode is read-only" deny on a suggestions Write means the installed hook is stale or path extraction failed; re-run `npm run install:global` so `~/.cursor/hooks` matches this repo, then retry. Product-path denies should name `.kodaelus/suggestions/`, not claim Suggest can never Write. Smoke-check: activate **`use kodaelus 1`**, try `mkdir tmp-kodaelus-smoke` in the agent. It should be denied. Then **`stop kodaelus`**. If a long `use kodaelus main` paste stays read-only, confirm the activation line is first, then re-run install:global.
 

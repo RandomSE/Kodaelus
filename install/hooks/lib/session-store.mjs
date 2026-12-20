@@ -39,6 +39,7 @@ import { dirname, join } from "node:path";
  * @property {boolean} scopeApproved
  * @property {PendingDelete[]} pendingDeletes
  * @property {SuggestSubMode | null} suggestSubMode
+ * @property {boolean} suggestPromptChain
  * @property {number} prepareSuiteAttempts
  * @property {number} prepareFixCycleCount
  * @property {boolean} prepareContinueApproved
@@ -69,6 +70,7 @@ export const SCOPE_UNPLANNED_PRODUCT_FLOOR = 10;
 export {
   detectExplicitMutatingUpgradeMode,
   detectKodaelusMode,
+  detectSuggestPromptChain,
   isBugInvestigationMode,
   isDeactivatePrompt,
   isMutatingMode,
@@ -101,6 +103,7 @@ function emptyMetadata() {
     scopeApproved: false,
     pendingDeletes: [],
     suggestSubMode: null,
+    suggestPromptChain: false,
     prepareSuiteAttempts: 0,
     prepareFixCycleCount: 0,
     prepareContinueApproved: false,
@@ -116,9 +119,35 @@ function emptyMetadata() {
   };
 }
 
+function cursorHomePath() {
+  return process.env.CURSOR_HOME ?? join(homedir(), ".cursor");
+}
+
+function canCreateDir(dir) {
+  try {
+    mkdirSync(dir, { recursive: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Session files live under ~/.cursor/kodaelus when that home can be created.
+ * If the home cannot be created, fall back to <project>/.kodaelus.
+ * Project hooks run with cwd at the repo root.
+ * @returns {string}
+ */
+export function resolveKodaelusStateDir() {
+  const homeState = join(cursorHomePath(), "kodaelus");
+  if (canCreateDir(homeState)) return homeState;
+  const projectState = join(process.cwd(), ".kodaelus");
+  mkdirSync(projectState, { recursive: true });
+  return projectState;
+}
+
 function getStorePath() {
-  const cursorHome = process.env.CURSOR_HOME ?? join(homedir(), ".cursor");
-  return join(cursorHome, "kodaelus", "active-sessions.json");
+  return join(resolveKodaelusStateDir(), "active-sessions.json");
 }
 
 function getLockPath() {
@@ -213,6 +242,7 @@ function normalizeMetadata(raw) {
   if (record.suggestSubMode === "issues" || record.suggestSubMode === "features") {
     base.suggestSubMode = record.suggestSubMode;
   }
+  if (record.suggestPromptChain === true) base.suggestPromptChain = true;
   if (Array.isArray(record.pendingDeletes)) {
     base.pendingDeletes = record.pendingDeletes
       .filter((row) => row && typeof row === "object")
@@ -723,6 +753,7 @@ export function activateSession(conversationId, mode = "main", suggestSubMode = 
     const meta = store.metadata[conversationId] ?? emptyMetadata();
     if (subMode) meta.suggestSubMode = subMode;
     if (resolvedMode === "suggest" && subMode) meta.suggestSubMode = subMode;
+    if (resolvedMode !== "suggest") meta.suggestPromptChain = false;
     const fixCycleMode = resolvedMode === "prepare" || resolvedMode === "ship";
     const wasFixCycleMode = previousMode === "prepare" || previousMode === "ship";
     if (fixCycleMode && !wasFixCycleMode) {
@@ -743,6 +774,25 @@ export function activateSession(conversationId, mode = "main", suggestSubMode = 
     if (resolvedMode !== "ship") {
       meta.shipCiContinueApproved = false;
     }
+    store.metadata[conversationId] = meta;
+    writeStoreUnlocked(store);
+    return true;
+  });
+}
+
+/**
+ * Record whether this Suggest turn is chained into a Planner / Prompt spec.
+ * @param {string} conversationId
+ * @param {boolean} chained
+ * @returns {boolean}
+ */
+export function setSuggestPromptChain(conversationId, chained) {
+  if (!conversationId) return false;
+  return withStoreLock(() => {
+    const store = readStoreUnlocked();
+    if (!store.conversationIds.includes(conversationId)) return false;
+    const meta = store.metadata[conversationId] ?? emptyMetadata();
+    meta.suggestPromptChain = chained === true && store.modes[conversationId] === "suggest";
     store.metadata[conversationId] = meta;
     writeStoreUnlocked(store);
     return true;

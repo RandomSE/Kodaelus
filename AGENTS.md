@@ -14,9 +14,11 @@ npm run install:global
 
 - Pick subagent **kodaelus**, or ask to use Kodaelus.
 - Modes: Main (0), Planner / Prompt (1), Bug Investigation (2), Suggest (3), Mode Lite (4), Question (5), Prepare (6), Ship (7).
+- Chain Suggest into Planner / Prompt with a trailing `prompt`: `use kodaelus suggest issues prompt`, `use kodaelus suggest features prompt`, `use kodaelus suggest prompt`, or `use kodaelus 3 prompt`. Stored mode stays Suggest. The reply persists the scan, then writes a Prompt spec for rank 1 or a named rank.
 - `use kodaelus bug` investigates, `bugfix` / `use kodaelus bugfix` implements in Main.
 - Ship reports CI and may repair up to 3 product cycles after a red check (`ship ci continue` unlocks). It does not merge or force-push.
-- Cloud agents in another repo do not see `~/.cursor`. From this checkout run `npm run install:project -- <path>` so that repo gets an alwaysApply rule and an `AGENTS.md` snippet. The first instruction is to Read `core.md`, then the active mode file. Work done without that read is invalid.
+- Cloud agents in another repo do not see `~/.cursor`. From this checkout run `npm run install:project -- <path>` so that repo gets an alwaysApply rule and an `AGENTS.md` snippet. The first instruction is to Read `core.md`, then the active mode file. Work done without that read is invalid. Default project install is policy-only.
+- Optional `npm run install:project -- <path> --hooks` copies hook scripts to `<path>/.cursor/hooks/` and merges `<path>/.cursor/hooks.json` with commands `node .cursor/hooks/<script>.mjs`. If global hooks are already installed, Cursor may load both sets. Copied hook sources stay under LICENSE (no redistribution). Session state uses `~/.cursor/kodaelus/` when that home can be created, otherwise `<project>/.kodaelus/`. Do not claim that Cursor cloud loads project hooks until a cloud run is observed to do so.
 
 ## Policy source
 

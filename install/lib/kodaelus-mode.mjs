@@ -2,6 +2,7 @@ export {
   detectExplicitMutatingUpgradeMode,
   detectKodaelusMode,
   detectKodaelusModeInText,
+  detectSuggestPromptChain,
   extractLeadingActivationZone,
   isBugInvestigationMode,
   isDeactivatePrompt,

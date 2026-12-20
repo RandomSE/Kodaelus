@@ -8,6 +8,7 @@ import {
   deactivateSession,
   detectKodaelusMode,
   detectSuggestSubMode,
+  detectSuggestPromptChain,
   approveScope,
   getScopeStatus,
   getSessionMetadata,
@@ -213,6 +214,45 @@ test("detectSuggestSubMode and isMutatingMode", () => {
   assert.equal(isMutatingMode("prompt"), false);
 });
 
+test("chained Suggest summons keep sub-mode and set the prompt-chain flag", () => {
+  assert.equal(detectKodaelusMode("use kodaelus suggest issues prompt"), "suggest");
+  assert.equal(detectSuggestSubMode("use kodaelus suggest issues prompt"), "issues");
+  assert.equal(detectSuggestPromptChain("use kodaelus suggest issues prompt"), true);
+
+  assert.equal(detectKodaelusMode("use kodaelus suggest features prompt"), "suggest");
+  assert.equal(detectSuggestSubMode("use kodaelus suggest features prompt"), "features");
+  assert.equal(detectSuggestPromptChain("use kodaelus suggest features prompt"), true);
+
+  assert.equal(detectKodaelusMode("use kodaelus suggest prompt"), "suggest");
+  assert.equal(detectSuggestSubMode("use kodaelus suggest prompt"), null);
+  assert.equal(detectSuggestPromptChain("use kodaelus suggest prompt"), true);
+
+  assert.equal(detectKodaelusMode("use kodaelus 3 prompt"), "suggest");
+  assert.equal(detectSuggestSubMode("use kodaelus 3 prompt"), null);
+  assert.equal(detectSuggestPromptChain("use kodaelus 3 prompt"), true);
+});
+
+test("unchained Suggest and Planner / Prompt summons keep current detection", () => {
+  assert.equal(detectKodaelusMode("use kodaelus suggest issues"), "suggest");
+  assert.equal(detectSuggestPromptChain("use kodaelus suggest issues"), false);
+  assert.equal(detectKodaelusMode("use kodaelus prompt"), "prompt");
+  assert.equal(detectSuggestPromptChain("use kodaelus prompt"), false);
+  assert.equal(detectSuggestPromptChain("use kodaelus 1"), false);
+});
+
+test("activateSession records the Suggest prompt-chain flag", async () => {
+  const store = await import("./session-store.mjs");
+  assert.equal(typeof store.setSuggestPromptChain, "function");
+  store.activateSession("conv-chain", "suggest", "issues");
+  assert.equal(store.getSessionMode("conv-chain"), "suggest");
+  assert.equal(store.getSessionMetadata("conv-chain")?.suggestPromptChain, false);
+  assert.equal(store.setSuggestPromptChain("conv-chain", true), true);
+  assert.equal(store.getSessionMetadata("conv-chain")?.suggestPromptChain, true);
+  store.setSuggestPromptChain("conv-chain", false);
+  assert.equal(store.getSessionMetadata("conv-chain")?.suggestPromptChain, false);
+  store.deactivateSession("conv-chain");
+});
+
 test("prepare fix-cycle metadata and shell evidence", async () => {
   const {
     approvePrepareContinue,
@@ -401,4 +441,51 @@ test("recordFirstFailingTest persists cargo/npm stdout", async () => {
   assert.equal(meta?.firstFailingTest?.command, "cargo test");
   assert.match(meta?.firstFailingTest?.stdout ?? "", /FAILED/);
   deactivateSession("conv-fail-stdout");
+});
+
+test("session store stays under CURSOR_HOME when that home can be created", async () => {
+  const { existsSync } = await import("node:fs");
+  activateSession("conv-home-store", "main");
+  assert.equal(existsSync(join(tempHome, "kodaelus", "active-sessions.json")), true);
+  deactivateSession("conv-home-store");
+});
+
+test("session store falls back to project .kodaelus when CURSOR_HOME cannot be created", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { existsSync, mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { dirname } = await import("node:path");
+  const { fileURLToPath, pathToFileURL } = await import("node:url");
+
+  const project = mkdtempSync(join(tmpdir(), "kodaelus-store-fallback-"));
+  const blocker = join(project, "not-a-home");
+  writeFileSync(blocker, "blocked\n", "utf8");
+  const storeModule = pathToFileURL(
+    join(dirname(fileURLToPath(import.meta.url)), "session-store.mjs"),
+  ).href;
+  const coreReadModule = pathToFileURL(
+    join(dirname(fileURLToPath(import.meta.url)), "core-read-guard.mjs"),
+  ).href;
+
+  const script = `
+    import { activateSession, getSessionMode } from ${JSON.stringify(storeModule)};
+    import { recordCoreRead, hasCoreRead } from ${JSON.stringify(coreReadModule)};
+    activateSession("conv-fallback", "prompt");
+    recordCoreRead("conv-fallback");
+    if (getSessionMode("conv-fallback") !== "prompt") process.exit(2);
+    if (!hasCoreRead("conv-fallback")) process.exit(3);
+  `;
+
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: project,
+    encoding: "utf8",
+    env: { ...process.env, CURSOR_HOME: blocker },
+  });
+
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.equal(existsSync(join(project, ".kodaelus", "active-sessions.json")), true);
+  assert.equal(existsSync(join(project, ".kodaelus", "core-reads.json")), true);
+  assert.equal(existsSync(join(blocker, "kodaelus", "active-sessions.json")), false);
+
+  rmSync(project, { recursive: true, force: true });
 });
