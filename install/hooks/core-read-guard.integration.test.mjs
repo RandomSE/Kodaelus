@@ -141,3 +141,56 @@ test("missing core.md fails open and a missing conversation id fails open", asyn
   });
   assert.equal(JSON.parse(noId.stdout).permission, "allow");
 });
+
+test("core-read does not fail open when only the second root has project core.md", async () => {
+  const firstRoot = mkdtempSync(join(tmpdir(), "kodaelus-core-first-"));
+  const secondRoot = mkdtempSync(join(tmpdir(), "kodaelus-core-second-"));
+  try {
+    const dir = join(secondRoot, ".cursor", "kodaelus");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "core.md"), "# core\n", "utf8");
+
+    const write = await runHook({
+      hook_event_name: "preToolUse",
+      conversation_id: "conv-core-multi",
+      workspace_roots: [firstRoot, secondRoot],
+      cwd: secondRoot,
+      tool_name: "Write",
+      tool_input: { path: join(secondRoot, "src", "app.js"), contents: "x" },
+    });
+    assert.equal(JSON.parse(write.stdout).permission, "deny");
+
+    const shell = await runHook({
+      hook_event_name: "beforeShellExecution",
+      conversation_id: "conv-core-multi-shell",
+      workspace_roots: [firstRoot, secondRoot],
+      cwd: secondRoot,
+      command: "npm test",
+    });
+    assert.equal(JSON.parse(shell.stdout).permission, "deny");
+  } finally {
+    rmSync(firstRoot, { recursive: true, force: true });
+    rmSync(secondRoot, { recursive: true, force: true });
+  }
+});
+
+test("core-read uses the containing nested root of the tool path", async () => {
+  const parent = mkdtempSync(join(tmpdir(), "kodaelus-core-nested-"));
+  const outer = join(parent, "mono");
+  const inner = join(outer, "packages", "app");
+  mkdirSync(join(inner, ".cursor", "kodaelus"), { recursive: true });
+  writeFileSync(join(inner, ".cursor", "kodaelus", "core.md"), "# core\n", "utf8");
+  try {
+    const write = await runHook({
+      hook_event_name: "preToolUse",
+      conversation_id: "conv-core-nested",
+      workspace_roots: [outer, inner],
+      cwd: inner,
+      tool_name: "Write",
+      tool_input: { path: join(inner, "src", "app.js"), contents: "x" },
+    });
+    assert.equal(JSON.parse(write.stdout).permission, "deny");
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});

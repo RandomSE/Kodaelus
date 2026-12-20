@@ -8,7 +8,7 @@ import {
   buildPromptFenceFollowup,
   validatePromptHandoffFence,
 } from "./lib/prompt-fence-guard.mjs";
-import { getSessionMode, isSessionActive } from "./lib/session-store.mjs";
+import { getSessionMetadata, getSessionMode, isSessionActive } from "./lib/session-store.mjs";
 
 async function readInput() {
   const chunks = [];
@@ -41,7 +41,13 @@ try {
   }
 
   const mode = getSessionMode(conversationId) ?? "main";
-  if (mode !== "prompt") {
+  const chainedSuggest =
+    mode === "suggest" && getSessionMetadata(conversationId)?.suggestPromptChain === true;
+  if (mode !== "prompt" && !chainedSuggest) {
+    allowEmpty();
+  }
+
+  if (chainedSuggest && /\bno ranked item\b/i.test(text)) {
     allowEmpty();
   }
 

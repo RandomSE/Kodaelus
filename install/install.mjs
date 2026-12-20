@@ -2,6 +2,7 @@
 /**
  * Cross-platform Kodaelus global installer.
  * Usage: node install/install.mjs [--uninstall]
+ *        node install/install.mjs --project <path> [--hooks]
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -37,18 +38,29 @@ const SKILL_TEMPLATES = [
   ["kodaelus-architecture-review.skill.md", "kodaelus-architecture-review"],
 ];
 
-const projectIndex = process.argv.indexOf("--project");
-if (projectIndex !== -1) {
-  const targetArg = process.argv[projectIndex + 1];
-  if (!targetArg || targetArg.startsWith("-")) {
-    console.error("usage: node install/install.mjs --project <path>");
+const projectArgs = process.argv.slice(2);
+const wantsProject = projectArgs.includes("--project");
+const wantsProjectHooks = projectArgs.includes("--hooks");
+if (wantsProject || wantsProjectHooks) {
+  const positional = projectArgs.filter((arg) => arg !== "--project" && arg !== "--hooks");
+  const unknownFlags = positional.filter((arg) => arg.startsWith("-"));
+  const paths = positional.filter((arg) => !arg.startsWith("-"));
+  if (!wantsProject || unknownFlags.length > 0 || paths.length !== 1) {
+    console.error("usage: node install/install.mjs --project <path> [--hooks]");
     process.exit(1);
   }
-  const targetRoot = resolve(targetArg);
-  installProject({ repoRoot, targetRoot });
+  const targetRoot = resolve(paths[0]);
+  const installed = installProject({ repoRoot, targetRoot, hooks: wantsProjectHooks });
   console.log(`Kodaelus project install wrote policy, an alwaysApply rule, and an AGENTS.md snippet in ${targetRoot}`);
   console.log("  First tool call must Read .cursor/kodaelus/core.md, then the active mode file.");
   console.log("  Work done without that read is invalid.");
+  if (wantsProjectHooks) {
+    console.log(`  Project hooks: ${installed.hooksJsonDest}`);
+    console.log(`  Hook scripts:  ${installed.hooksDestDir}`);
+    console.log("  Commands use node .cursor/hooks/<script>.mjs from the project root.");
+    console.log("  If global Kodaelus hooks are already installed, Cursor may load both sets.");
+    console.log("  Copied hook sources stay under the Kodaelus LICENSE (no redistribution).");
+  }
   process.exit(0);
 }
 

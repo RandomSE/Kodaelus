@@ -3,9 +3,8 @@
  * Reads stay allowed. Missing core.md fails open.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { withStoreLock } from "./session-store.mjs";
+import { resolveKodaelusStateDir, withStoreLock } from "./session-store.mjs";
 
 /**
  * @param {string} name
@@ -130,8 +129,7 @@ export function extractToolPath(input) {
 }
 
 function coreReadFile() {
-  const cursorHome = process.env.CURSOR_HOME ?? join(homedir(), ".cursor");
-  return join(cursorHome, "kodaelus", "core-reads.json");
+  return join(resolveKodaelusStateDir(), "core-reads.json");
 }
 
 /**

@@ -4,6 +4,12 @@
  */
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  isKodaelusHookCommand,
+  mergeHooks,
+  readJson,
+  toProjectHooksTemplate,
+} from "./user-hooks.mjs";
 
 export const LOAD_IMPERATIVE =
   "First tool call: Read `.cursor/kodaelus/core.md`, then the active mode file `.cursor/kodaelus/modes/<active>.md`. Work done without that read is invalid.";
@@ -19,9 +25,37 @@ ${LOAD_IMPERATIVE}
 `;
 
 /**
+ * Copy hook scripts into the target repo and merge project hooks.json.
  * @param {{ repoRoot: string, targetRoot: string }} params
  */
-export function installProject({ repoRoot, targetRoot }) {
+function installProjectHooks({ repoRoot, targetRoot }) {
+  const hooksSrcDir = join(repoRoot, "install", "hooks");
+  const templatePath = join(repoRoot, "install", "templates", "hooks.json");
+  if (!existsSync(hooksSrcDir)) {
+    throw new Error("Missing install/hooks");
+  }
+  const templateHooks = readJson(templatePath);
+  if (!templateHooks) {
+    throw new Error("Missing install/templates/hooks.json");
+  }
+
+  const hooksDestDir = join(targetRoot, ".cursor", "hooks");
+  const hooksJsonDest = join(targetRoot, ".cursor", "hooks.json");
+  mkdirSync(hooksDestDir, { recursive: true });
+  cpSync(hooksSrcDir, hooksDestDir, { recursive: true, force: true });
+
+  const existing = readJson(hooksJsonDest);
+  const projectTemplate = toProjectHooksTemplate(templateHooks);
+  const merged = mergeHooks(existing, projectTemplate, isKodaelusHookCommand);
+  writeFileSync(hooksJsonDest, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
+
+  return { hooksJsonDest, hooksDestDir };
+}
+
+/**
+ * @param {{ repoRoot: string, targetRoot: string, hooks?: boolean }} params
+ */
+export function installProject({ repoRoot, targetRoot, hooks = false }) {
   if (!repoRoot || !targetRoot) {
     throw new Error("installProject requires repoRoot and targetRoot");
   }
@@ -31,6 +65,14 @@ export function installProject({ repoRoot, targetRoot }) {
   const policySrc = join(repoRoot, "kodaelus");
   if (!existsSync(join(policySrc, "core.md"))) {
     throw new Error(`Missing: ${join(policySrc, "core.md")}`);
+  }
+  if (hooks) {
+    if (!existsSync(join(repoRoot, "install", "hooks"))) {
+      throw new Error("Missing install/hooks");
+    }
+    if (!readJson(join(repoRoot, "install", "templates", "hooks.json"))) {
+      throw new Error("Missing install/templates/hooks.json");
+    }
   }
 
   const policyDest = join(targetRoot, ".cursor", "kodaelus");
@@ -57,5 +99,9 @@ export function installProject({ repoRoot, targetRoot }) {
     }
   }
 
-  return { policyDest, agentsPath, rulePath: join(rulesDir, "kodaelus-load.mdc") };
+  const result = { policyDest, agentsPath, rulePath: join(rulesDir, "kodaelus-load.mdc") };
+  if (hooks) {
+    Object.assign(result, installProjectHooks({ repoRoot, targetRoot }));
+  }
+  return result;
 }

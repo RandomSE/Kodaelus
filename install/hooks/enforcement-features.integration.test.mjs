@@ -13,6 +13,7 @@ import {
   recordPrepareSuiteAttempt,
   recordShellEvidence,
   recordTouchedFile,
+  setSuggestPromptChain,
 } from "./lib/session-store.mjs";
 
 const scopeHook = fileURLToPath(new URL("./scope-creep-guard.mjs", import.meta.url));
@@ -263,6 +264,47 @@ test("4: prompt-fence stop follow-up when fence invalid", async () => {
   assert.equal(good.code, 0);
 
   deactivateSession("conv-prompt-fence");
+});
+
+test("chained Suggest session gets a prompt-fence follow-up when the fence is missing", async () => {
+  activateSession("conv-suggest-chain", "suggest", "issues");
+  setSuggestPromptChain("conv-suggest-chain", true);
+
+  const bad = await runHook(promptFenceHook, {
+    hook_event_name: "stop",
+    conversation_id: "conv-suggest-chain",
+    response: `${longPad}\n## Findings\nRank 1 needs a spec, but this reply has no fence.`,
+  });
+  assert.equal(bad.code, 2);
+  assert.match(JSON.parse(bad.stdout).followup_message, /prompt-fence/i);
+
+  const good = await runHook(promptFenceHook, {
+    hook_event_name: "stop",
+    conversation_id: "conv-suggest-chain",
+    response: [
+      longPad,
+      "## Findings",
+      "```",
+      "use kodaelus main",
+      "",
+      "Main mode (0) spec for rank 1",
+      "```",
+    ].join("\n"),
+  });
+  assert.equal(good.code, 0);
+
+  deactivateSession("conv-suggest-chain");
+});
+
+test("unchained Suggest reply does not get a prompt-fence follow-up", async () => {
+  activateSession("conv-suggest-plain", "suggest", "issues");
+  const plain = await runHook(promptFenceHook, {
+    hook_event_name: "stop",
+    conversation_id: "conv-suggest-plain",
+    response: `${longPad}\n## Findings\nUnchained Suggest scan with no fence.`,
+  });
+  assert.equal(plain.code, 0);
+  deactivateSession("conv-suggest-plain");
 });
 
 test("5: prepare fix-cycle cap denies product edits", async () => {

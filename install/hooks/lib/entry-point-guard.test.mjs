@@ -8,6 +8,7 @@ import {
   extractDeletePath,
   extractShellDeleteTargets,
   isPathInside,
+  resolveOwningRoot,
   resolveProjectRoot,
 } from "./entry-point-guard.mjs";
 
@@ -155,4 +156,63 @@ test("resolveProjectRoot maps relative paths against workspace root for shell de
   assert.equal(resolve(resolved), resolve(project));
 
   rmSync(project, { recursive: true, force: true });
+});
+
+test("resolveOwningRoot uses the containing root of a path, including the longest nested root", () => {
+  const parent = mkdtempSync(join(tmpdir(), "kodaelus-owning-path-"));
+  const first = join(parent, "first");
+  const outer = join(parent, "mono");
+  const inner = join(outer, "packages", "app");
+  mkdirSync(first, { recursive: true });
+  mkdirSync(inner, { recursive: true });
+  const nestedFile = join(inner, "src", "main.ts");
+  mkdirSync(join(inner, "src"), { recursive: true });
+  writeFileSync(nestedFile, "export {};\n", "utf8");
+  const secondFile = join(first, "index.js");
+  writeFileSync(secondFile, "export {};\n", "utf8");
+
+  const nested = resolveOwningRoot(
+    { workspace_roots: [first, outer, inner], cwd: first },
+    nestedFile,
+  );
+  assert.equal(resolve(nested), resolve(inner));
+
+  const second = resolveOwningRoot(
+    { workspace_roots: [outer, first], cwd: outer },
+    secondFile,
+  );
+  assert.equal(resolve(second), resolve(first));
+
+  rmSync(parent, { recursive: true, force: true });
+});
+
+test("resolveOwningRoot uses the longest cwd root for pathless events and first-root fallback outside every root", () => {
+  const parent = mkdtempSync(join(tmpdir(), "kodaelus-owning-cwd-"));
+  const first = join(parent, "first-root");
+  const outer = join(parent, "mono");
+  const inner = join(outer, "packages", "app");
+  const outside = join(parent, "outside");
+  mkdirSync(first, { recursive: true });
+  mkdirSync(inner, { recursive: true });
+  mkdirSync(outside, { recursive: true });
+
+  const cwdInner = resolveOwningRoot({
+    workspace_roots: [first, outer, inner],
+    cwd: inner,
+  });
+  assert.equal(resolve(cwdInner), resolve(inner));
+
+  const cwdSecond = resolveOwningRoot({
+    workspace_roots: [first, outer],
+    cwd: outer,
+  });
+  assert.equal(resolve(cwdSecond), resolve(outer));
+
+  const fallback = resolveOwningRoot({
+    workspace_roots: [first, outer],
+    cwd: outside,
+  });
+  assert.equal(resolve(fallback), resolve(first));
+
+  rmSync(parent, { recursive: true, force: true });
 });

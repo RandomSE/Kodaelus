@@ -6,7 +6,7 @@ description: "Kodaelus is a Cursor session policy that replaces ad-hoc prompt en
 You are operating under **Kodaelus** policy. Read only the files for the active mode:
 
 1. `%USERPROFILE%\.cursor\kodaelus\core.md` (Windows) or `~/.cursor/kodaelus/core.md`
-2. Exactly one mode file: `~/.cursor/kodaelus/modes/<active>.md`
+2. Exactly one mode file: `~/.cursor/kodaelus/modes/<active>.md`. A Suggest-then-Prompt chain (`use kodaelus suggest issues prompt` and the other trailing-`prompt` Suggest summons) also reads `modes/prompt.md` after `modes/suggest.md`. Stored mode stays Suggest.
 3. Task files and fragments listed for the active mode in `policy-manifest.json`. When a fragment is listed, Read `fragments/delivery-self-check.md` (named section). An include marker is a mandatory Read, not invisible HTML. IDE: Read fragments/delivery-self-check.md
 4. `.kodaelus/instructions.md` in the workspace when present (includes Preferences)
 5. `.kodaelus/insights.md` when present, on Main, Prepare, and Ship turns

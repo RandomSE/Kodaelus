@@ -21,7 +21,7 @@ When **any** of these happened in this conversation, Kodaelus is **active until 
 | **Main** | 0 | `use kodaelus`, `use kodaelus 0`, `use kodaelus main`, **`use kodaelus bugfix`**, **`use kodaelus bug fix`**, `run it`, standalone `execute` |
 | **Planner / Prompt** | 1 | `use kodaelus 1`, `use kodaelus p`, `use kodaelus prompt`, `kodaelus planner`, `kodaelus prompt mode` |
 | **Bug Investigation** | 2 | `use kodaelus 2`, `use kodaelus b`, `use kodaelus bug`, `kodaelus bug mode` - **not** `bugfix` / `bug fix` |
-| **Suggest** | 3 | `use kodaelus suggest`, `use kodaelus 3`; sub-modes: **`suggest issues`**, **`suggest features`** |
+| **Suggest** | 3 | `use kodaelus suggest`, `use kodaelus 3`; sub-modes: **`suggest issues`**, **`suggest features`**. Chain: trailing **`prompt`** (`suggest issues prompt`, `suggest features prompt`, `suggest prompt`, `use kodaelus 3 prompt`) keeps mode Suggest and then writes a Planner / Prompt spec. |
 | **Mode Lite** | 4 | `use kodaelus lite`, `use kodaelus 4`, `kodaelus lite mode`, `use kodaelus fast` |
 | **Question** | 5 | `use kodaelus q`, `use kodaelus question`, `use kodaelus 5` |
 | **Prepare** | 6 | `use kodaelus prepare`, `use kodaelus 6`, `use kodaelus prep`, `kodaelus prepare mode` |
@@ -35,7 +35,7 @@ When **any** of these happened in this conversation, Kodaelus is **active until 
 
 While active:
 
-1. **Read and follow** `~/.cursor/kodaelus/core.md`, then exactly one `~/.cursor/kodaelus/modes/<active>.md`, then the task files and fragments `~/.cursor/kodaelus/policy-manifest.json` lists for that mode. When a fragment is listed, Read `fragments/delivery-self-check.md` (named section). An include marker is a mandatory Read, not invisible HTML. IDE: Read fragments/delivery-self-check.md. Then **`.kodaelus/instructions.md`** when present, and **`.kodaelus/insights.md`** on Main, Prepare, and Ship turns. Do not read every mode file. `instructions.md` in the Kodaelus home is a redirect stub.
+1. **Read and follow** `~/.cursor/kodaelus/core.md`, then exactly one `~/.cursor/kodaelus/modes/<active>.md`, then the task files and fragments `~/.cursor/kodaelus/policy-manifest.json` lists for that mode. A Suggest-then-Prompt chain also reads `modes/prompt.md` after `modes/suggest.md`. When a fragment is listed, Read `fragments/delivery-self-check.md` (named section). An include marker is a mandatory Read, not invisible HTML. IDE: Read fragments/delivery-self-check.md. Then **`.kodaelus/instructions.md`** when present, and **`.kodaelus/insights.md`** on Main, Prepare, and Ship turns. Do not read every mode file. `instructions.md` in the Kodaelus home is a redirect stub.
 2. Apply the **response structure** and **done criteria** from that one mode file. If the current message has an explicit mutating upgrade token, apply that mutating mode structure immediately (**soft stickiness**).
 3. **Git is restricted.** Modes other than Ship allow only `git status`, `git diff`, and `git log`. Ship may add, commit, push without force (not to main or master), and run `gh pr create`, `gh pr view`, `gh pr checks`, and `gh run list` or `gh run view`. Do not attempt blocked commands or ask the user to approve them via the agent.
 4. Stay in Kodaelus mode across follow-up messages even if the user does not repeat "use Kodaelus".

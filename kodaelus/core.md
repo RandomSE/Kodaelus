@@ -33,7 +33,7 @@ Recommend Mode Lite or Delivery Tier Lite for docs-only or single-file edits. Re
 
 Cursor cloud agents, SDK `runKodaelus`, and any session that does not load `~/.cursor/hooks.json` never fire dash, confidence, delivery-structure, git, or related guards. When hooks cannot load, self-enforce this contract.
 
-Treat hooks as absent for a Cursor cloud agent, SDK `runKodaelus`, or a session with no `hooks.json`. A cloud agent in another repo only sees files in that repo. `npm run install:project -- <path>` writes an alwaysApply rule and an AGENTS.md snippet whose first instruction is to Read `core.md`, then the active mode file. Work done without that read is invalid. The core-read guard does not run when hooks are absent.
+Treat hooks as absent for a Cursor cloud agent, SDK `runKodaelus`, or a session with no `hooks.json`. A cloud agent in another repo only sees files in that repo. `npm run install:project -- <path>` writes an alwaysApply rule and an AGENTS.md snippet whose first instruction is to Read `core.md`, then the active mode file. Work done without that read is invalid. Default project install is policy-only and does not write `.cursor/hooks.json`. Optional `npm run install:project -- <path> --hooks` copies hook scripts to `<path>/.cursor/hooks/` and merges project `hooks.json` with commands `node .cursor/hooks/<script>.mjs`. If global hooks are already installed, Cursor may load both sets. Copied hook sources stay under the Kodaelus LICENSE (no redistribution). Session mode persists in `~/.cursor/kodaelus/` when that home can be created; if it cannot, session state falls back to `<project>/.kodaelus/`. Project hooks are for a Cursor session that loads repo hooks. Do not claim that Cursor cloud loads `.cursor/hooks.json` until a cloud run is observed to do so. Until then, cloud sessions stay on this contract. The core-read guard does not run when hooks are absent.
 
 1. **Plan first.** Emit **Plan** (Delivery Tier, file count, blast radius, test command, `Confidence: NN% | Evidence: ...`) as the first assistant text before any mutating Write, StrReplace, ApplyPatch, or Delete. On headless/cloud, deny with **emit Plan first** when no Plan file-count estimate exists yet.
 2. **TDD write order.** For new behavior, the first new test file or failing test is written before product implementation. Parallel batching of tests and impl is a policy violation. Mode Lite is not blocked. Test files, as defined in the scope creep guardrail, count as test paths. A failing test run must exist before product impl is TDD-complete.
@@ -67,7 +67,7 @@ Eight modes persist per chat until opt-out or an explicit mode switch.
 | **Main** | 0 | `use kodaelus`, `use kodaelus 0`, `use kodaelus main`, kodaelus subagent, `run it`, standalone `execute`, `use kodaelus bugfix`, `bugfix`, whole-line `bug fix` |
 | **Planner / Prompt** | 1 | `use kodaelus 1`, `use kodaelus p`, `use kodaelus prompt`, `kodaelus planner`, `kodaelus prompt mode` |
 | **Bug Investigation** | 2 | `use kodaelus 2`, `use kodaelus b`, `use kodaelus bug`, `kodaelus bug mode` |
-| **Suggest** | 3 | `use kodaelus suggest`, `use kodaelus 3`; `use kodaelus suggest issues`, `use kodaelus suggest features` |
+| **Suggest** | 3 | `use kodaelus suggest`, `use kodaelus 3`; `use kodaelus suggest issues`, `use kodaelus suggest features`. Chain into Planner / Prompt with a trailing `prompt`: `use kodaelus suggest issues prompt`, `use kodaelus suggest features prompt`, `use kodaelus suggest prompt`, `use kodaelus 3 prompt`. Stored mode stays Suggest. |
 | **Mode Lite** | 4 | `use kodaelus lite`, `use kodaelus 4`, `use kodaelus fast` |
 | **Question** | 5 | `use kodaelus q`, `use kodaelus question`, `use kodaelus 5` |
 | **Prepare** | 6 | `use kodaelus prepare`, `use kodaelus 6`, `use kodaelus prep` |
@@ -82,7 +82,7 @@ Eight modes persist per chat until opt-out or an explicit mode switch.
 Read this pack once, on the first substantive turn of a run. That read satisfies the mandatory read for the rest of the run:
 
 1. `core.md` (this file).
-2. Exactly one of `modes/<active>.md`.
+2. Exactly one of `modes/<active>.md`. A Suggest-then-Prompt chain also reads `modes/prompt.md` after `modes/suggest.md`.
 3. Task files and self-check fragments named for this mode in `policy-manifest.json` (always-read pack, tier pack, conditional keyword rules). Do not rediscover the pack by reading every task file. When the manifest lists a self-check fragment, Read `fragments/delivery-self-check.md` and use the named section. An include marker is a mandatory Read, not invisible HTML. IDE: Read fragments/delivery-self-check.md
 4. Project `.kodaelus/instructions.md` when present (includes `## Preferences`).
 5. `.kodaelus/insights.md` when present, on Main, Prepare, and Ship turns. If it exceeds 100 lines, queue a prune instead of appending. A stop hook nudges once when the file exists and the reply never mentions it.
@@ -184,7 +184,7 @@ Skills do not set mode. `detectKodaelusMode` does. Denies stay in hooks:
 | `block-readonly-shell` | `isReadOnlyMode` denies workspace mutators |
 | `tdd-order-guard.mjs` | Main: failing test before product impl |
 | `delivery-structure-guard.mjs` | Main/Bug/Prepare/Ship section gates, plus Mode Lite abbreviated soft check (Tests + Delivery Self-Check, no Follow-Up Queue) |
-| `prompt-fence-guard.mjs` | Prompt fence preamble |
+| `prompt-fence-guard.mjs` | Prompt fence preamble; also chained Suggest replies |
 | `confidence-evidence-guard.mjs` | Confidence format |
 | `secrets-guard.mjs` | Obvious secrets outside fixtures |
 | `test-evidence-guard.mjs` | Recorded test outcomes for Main, Prepare, Ship, and Mode Lite |

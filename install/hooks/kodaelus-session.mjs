@@ -6,12 +6,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { manifestHasEntry } from "./lib/deletion-guard.mjs";
+import { listWorkspaceRoots, resolveOwningRoot } from "./lib/entry-point-guard.mjs";
 import { ensureProjectGuidelines } from "./lib/project-guidelines.mjs";
 import {
   extractPreferenceIntent,
   recordPreferenceCandidate,
 } from "./lib/preference-learning.mjs";
-import { tryRestoreFromPrompt } from "./lib/restore-handler.mjs";
+import { parseRestorePrompt, tryRestoreFromPrompt } from "./lib/restore-handler.mjs";
 import {
   activateSession,
   approvePrepareContinue,
@@ -21,6 +22,7 @@ import {
   deactivateSession,
   detectExplicitMutatingUpgradeMode,
   detectKodaelusMode,
+  detectSuggestPromptChain,
   detectSuggestSubMode,
   getSessionMode,
   getUnverifiedPendingDeletes,
@@ -32,6 +34,7 @@ import {
   isScopeApprovePrompt,
   isSessionActive,
   recordPromptContext,
+  setSuggestPromptChain,
 } from "./lib/session-store.mjs";
 
 async function readInput() {
@@ -63,18 +66,46 @@ const SUBAGENT_MODE = {
 const input = await readInput();
 const event = input.hook_event_name ?? "";
 const conversationId = input.conversation_id ?? "";
-const workspaceRoots = input.workspace_roots ?? input.workspaceRoots;
-const projectRoot = Array.isArray(workspaceRoots) && typeof workspaceRoots[0] === "string"
-  ? workspaceRoots[0]
-  : process.cwd();
+const projectRoot = resolveOwningRoot(input);
+
+/**
+ * @param {unknown} hookInput
+ */
+function bootstrapGuidelines(hookInput) {
+  const roots = listWorkspaceRoots(hookInput);
+  if (roots.length === 0) {
+    ensureProjectGuidelines(resolveOwningRoot(hookInput));
+    return;
+  }
+  for (const root of roots) {
+    ensureProjectGuidelines(root);
+  }
+}
+
+/**
+ * Cwd-owning root first, then the remaining workspace roots.
+ * @param {unknown} hookInput
+ * @returns {string[]}
+ */
+function restoreRootOrder(hookInput) {
+  const cwdRoot = resolveOwningRoot(hookInput);
+  /** @type {string[]} */
+  const ordered = [];
+  if (cwdRoot) ordered.push(cwdRoot);
+  for (const root of listWorkspaceRoots(hookInput)) {
+    if (!ordered.includes(root)) ordered.push(root);
+  }
+  return ordered;
+}
 
 try {
   if (event === "sessionEnd") {
     const pending = getUnverifiedPendingDeletes(conversationId);
     for (const row of pending) {
-      const hasManifest = manifestHasEntry(projectRoot, row.path, row.backupPath);
+      const owningRoot = resolveOwningRoot(input, row.path);
+      const hasManifest = manifestHasEntry(owningRoot, row.path, row.backupPath);
       const backupExists = row.backupPath
-        ? existsSync(join(projectRoot, row.backupPath))
+        ? existsSync(join(owningRoot, row.backupPath))
         : false;
       if (!hasManifest || !backupExists) {
         console.error(
@@ -99,7 +130,7 @@ try {
         }
       } else {
         activateSession(conversationId, mapped);
-        ensureProjectGuidelines(projectRoot);
+        bootstrapGuidelines(input);
       }
     }
     allow();
@@ -131,7 +162,7 @@ try {
         const resolved = mode ?? "main";
         const suggestSubMode = detectSuggestSubMode(prompt);
         activateSession(conversationId, resolved, suggestSubMode);
-        ensureProjectGuidelines(projectRoot);
+        bootstrapGuidelines(input);
         if (existsSync(join(projectRoot, ".kodaelus", "insights.md"))) {
           console.error(
             "Kodaelus: .kodaelus/insights.md is present. Read it on Main, Prepare, and Ship turns.",
@@ -141,9 +172,19 @@ try {
     }
 
     if (isSessionActive(conversationId)) {
+      setSuggestPromptChain(
+        conversationId,
+        getSessionMode(conversationId) === "suggest" && detectSuggestPromptChain(prompt),
+      );
       recordPromptContext(conversationId, prompt);
-      ensureProjectGuidelines(projectRoot);
-      tryRestoreFromPrompt(projectRoot, prompt);
+      bootstrapGuidelines(input);
+      const restoreRequest = parseRestorePrompt(prompt);
+      if (restoreRequest?.type === "path") {
+        tryRestoreFromPrompt(resolveOwningRoot(input, restoreRequest.path), prompt);
+      } else if (restoreRequest?.type === "last") {
+        const ordered = restoreRootOrder(input);
+        tryRestoreFromPrompt(ordered[0] ?? projectRoot, prompt, ordered.slice(1));
+      }
 
       const explicitPreference = process.env.KODAELUS_RECORD_PREFERENCE?.trim();
       const preferenceIntent = explicitPreference || extractPreferenceIntent(prompt);

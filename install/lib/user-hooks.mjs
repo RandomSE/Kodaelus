@@ -83,7 +83,54 @@ export const KODAELUS_HOOK_RELATIVE_PATHS = [
   "lib/core-read-guard.mjs",
 ];
 
-export function mergeHooks(existing, template) {
+const KODAELUS_HOOK_SCRIPT_NAMES = new Set(
+  [...KODAELUS_HOOK_COMMANDS].map((command) => command.replace(/^node \.\/hooks\//, "")),
+);
+
+/**
+ * True when a hooks.json command runs a known Kodaelus hook script.
+ * Path style may be user (`./hooks/`) or project (`.cursor/hooks/`).
+ * @param {unknown} command
+ * @returns {boolean}
+ */
+export function isKodaelusHookCommand(command) {
+  if (typeof command !== "string") return false;
+  const match = command.trim().match(/^node\s+(.+\.mjs)$/i);
+  if (!match) return false;
+  const script = match[1].replace(/\\/g, "/");
+  const base = script.split("/").pop();
+  return Boolean(base && KODAELUS_HOOK_SCRIPT_NAMES.has(base));
+}
+
+/**
+ * Rewrite user-hook commands (`node ./hooks/...`) to project-hook commands
+ * (`node .cursor/hooks/...`). Matchers and other fields stay unchanged.
+ * @param {{ version?: number, hooks?: Record<string, unknown[]> }} template
+ */
+export function toProjectHooksTemplate(template) {
+  const rewritten = {
+    version: template?.version ?? 1,
+    hooks: {},
+  };
+  for (const [event, entries] of Object.entries(template?.hooks ?? {})) {
+    rewritten.hooks[event] = (Array.isArray(entries) ? entries : []).map((entry) => {
+      if (!entry || typeof entry !== "object") return entry;
+      const next = { ...entry };
+      if (typeof next.command === "string") {
+        next.command = next.command.replace(/^node \.\/hooks\//, "node .cursor/hooks/");
+      }
+      return next;
+    });
+  }
+  return rewritten;
+}
+
+/**
+ * @param {object | null | undefined} existing
+ * @param {{ version?: number, hooks?: Record<string, unknown[]> }} template
+ * @param {(command: unknown) => boolean} [isOwned]
+ */
+export function mergeHooks(existing, template, isOwned = (command) => KODAELUS_HOOK_COMMANDS.has(command)) {
   const merged = {
     version: template.version ?? existing?.version ?? 1,
     hooks: { ...(existing?.hooks ?? {}) },
@@ -91,7 +138,7 @@ export function mergeHooks(existing, template) {
 
   for (const [event, entries] of Object.entries(template.hooks ?? {})) {
     const current = Array.isArray(merged.hooks[event]) ? merged.hooks[event] : [];
-    const kept = current.filter((entry) => !KODAELUS_HOOK_COMMANDS.has(entry?.command));
+    const kept = current.filter((entry) => !isOwned(entry?.command));
     const incoming = Array.isArray(entries) ? entries : [];
     merged.hooks[event] = [...kept, ...incoming];
   }

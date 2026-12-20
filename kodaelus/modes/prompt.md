@@ -16,7 +16,7 @@ Before the Recommended prompt, list every decision a reasonable agent might ask 
 
 Inside the fenced prompt: (1) **fence preamble** - first line is the mutating upgrade (`use kodaelus main`, or lite / prepare / bugfix when that is the handoff), then a blank line, then the spec body; (2) do not embed Prompt-mode activation phrases in the body. Refer to modes by display name and id. Users paste only the fence.
 
-`prompt-fence-guard.mjs` requires a valid preamble and flags raw Prompt activation phrases inside the fence.
+`prompt-fence-guard.mjs` requires a valid preamble and flags raw Prompt activation phrases inside the fence. The same fence rules apply to a chained Suggest reply. `use kodaelus prompt` alone still enters Planner / Prompt and does not run a Suggest scan.
 
 ## Planner / Prompt response structure
 
